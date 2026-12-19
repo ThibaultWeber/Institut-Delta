@@ -75,6 +75,38 @@ function initFooterYear() {
   year.textContent = String(new Date().getFullYear());
 }
 
+function initFooterSocialLinks() {
+  const footer = document.querySelector(".site-footer .footer-inner");
+  if (!footer) return;
+
+  const nav = document.createElement("nav");
+  nav.className = "footer-social";
+  nav.setAttribute("aria-label", "Réseaux sociaux");
+  nav.innerHTML = `
+    <a href="https://www.facebook.com/profile.php?id=61594043147163"
+       target="_blank" rel="noopener noreferrer" aria-label="Institut Delta sur Facebook (nouvel onglet)">
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+        <path d="M14 23V13h3.4l.6-4h-4V6.5C14 5.3 14.5 5 15.9 5H18V1.3A25 25 0 0 0 14.6 1C11.3 1 9 3 9 6.5V9H6v4h3v10Z"/>
+      </svg>
+    </a>
+    <a href="https://www.instagram.com/institut.delta?knvt=N3ZubjE5bW8zdTQ="
+       target="_blank" rel="noopener noreferrer" aria-label="Institut Delta sur Instagram (nouvel onglet)">
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
+        <rect x="2" y="2" width="20" height="20" rx="6"/>
+        <circle cx="12" cy="12" r="4.6"/>
+        <circle cx="18" cy="6" r="1.3" fill="currentColor" stroke="none"/>
+      </svg>
+    </a>
+    <a href="https://www.linkedin.com/in/thibault-weber-5564a429a/?lipi=urn%3Ali%3Apage%3Ap_mwlite_feed%3BSE7bYWquSCOtvM8NI%2FwTmQ%3D%3D"
+       target="_blank" rel="noopener noreferrer" aria-label="Thibault Weber sur LinkedIn (nouvel onglet)">
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+        <circle cx="4.5" cy="4.5" r="2.4"/>
+        <path d="M2.4 8.5h4.2V22H2.4zM9.3 8.5h4v1.85a4.5 4.5 0 0 1 4.1-2.2c4.2 0 4.9 2.7 4.9 6.3V22h-4.2v-6.7c0-1.6 0-3.7-2.25-3.7s-2.35 1.8-2.35 3.6V22H9.3z"/>
+      </svg>
+    </a>`;
+  footer.append(nav);
+}
+
 function initBillingToggle() {
   const group = document.querySelector(".billing-toggle");
   if (!(group instanceof HTMLElement)) return;
@@ -480,6 +512,7 @@ document.addEventListener("DOMContentLoaded", () => {
   initMobileNav();
   initNavDropdown();
   initFooterYear();
+  initFooterSocialLinks();
   initBillingToggle();
   initFaqAccordion();
   initContactForm();
