@@ -182,9 +182,138 @@ function initBillingToggle() {
   setBilling("monthly");
 }
 
+function initCookieChoices() {
+  const key = "delta.consent.v1";
+  const lifetime = 180 * 86400000;
+  const id = window.DELTA_ANALYTICS?.ga4MeasurementId;
+  const footer = document.querySelector(".footer-legal");
+  const privacy = footer.querySelector('a[href$="politique-confidentialite.html"]');
+  const manage = document.createElement("button");
+  manage.type = "button";
+  manage.className = "cookie-manage";
+  manage.textContent = "Gérer mes cookies";
+  footer.append(manage);
+
+  const panel = document.createElement("section");
+  panel.className = "cookie-panel";
+  panel.hidden = true;
+  panel.setAttribute("aria-labelledby", "cookie-title");
+  panel.innerHTML = `
+    <h2 id="cookie-title">Vos choix de cookies</h2>
+    <p>Avec votre accord, Google Analytics mesure les visites et les demandes de contact,
+    et YouTube affiche les vidéos. Ces services peuvent déposer des cookies.
+    Vous pouvez modifier vos choix en bas de page. <a href="${privacy.href}#cookies">En savoir plus</a></p>
+    <div id="cookie-options" hidden>
+      <label><input type="checkbox" name="analytics"> Mesure d’audience · Google Analytics</label>
+      <label><input type="checkbox" name="videos"> Vidéos · YouTube</label>
+    </div>
+    <div class="cookie-actions">
+      <button type="button" aria-controls="cookie-options" aria-expanded="false">Personnaliser</button>
+      <button type="button">Tout refuser</button>
+      <button type="button">Tout accepter</button>
+    </div>`;
+  document.body.append(panel);
+  const [custom, refuse, accept] = panel.querySelectorAll("button");
+  const [analytics, videos] = panel.querySelectorAll("input");
+  const options = panel.querySelector("#cookie-options");
+  const frames = document.querySelectorAll("iframe[data-video]");
+  let choice;
+  let opener;
+  let expiry;
+
+  function checkExpiry() {
+    if (!choice) return;
+    const remaining = choice.until - Date.now();
+    if (remaining <= 0) restore();
+    else expiry = setTimeout(checkExpiry, Math.min(2147483647, remaining));
+  }
+
+  function show(trigger) {
+    opener = trigger;
+    analytics.checked = !!choice?.analytics;
+    videos.checked = !!choice?.videos;
+    options.hidden = !trigger;
+    custom.setAttribute("aria-expanded", String(!options.hidden));
+    custom.textContent = trigger ? "Enregistrer mes choix" : "Personnaliser";
+    panel.hidden = false;
+    if (trigger) analytics.focus({ preventScroll: true });
+  }
+
+  function apply(next) {
+    choice = next;
+    clearTimeout(expiry);
+    checkExpiry();
+    panel.hidden = true;
+    if (id) {
+      window["ga-disable-" + id] = !next?.analytics;
+      if (next?.analytics) {
+        if (window.gtag) window.gtag("consent", "update", { analytics_storage: "granted" });
+        else initAnalytics();
+      }
+      else {
+        if (window.gtag) window.gtag("consent", "update", { analytics_storage: "denied" });
+        for (const name of ["_ga", "_ga_" + id.slice(2)]) {
+          for (const scope of ["", "; Domain=institutdelta.fr"]) {
+            try { document.cookie = name + "=; Max-Age=0; Path=/" + scope; } catch {}
+          }
+        }
+      }
+    }
+    for (const frame of frames) {
+      const placeholder = frame.nextElementSibling;
+      placeholder.hidden = !!next?.videos;
+      frame.hidden = !next?.videos;
+      if (!next?.videos) frame.removeAttribute("src");
+      else if (!frame.hasAttribute("src")) frame.src = frame.dataset.video;
+    }
+    if (!next) show(null);
+  }
+
+  function restore() {
+    let saved;
+    try { saved = JSON.parse(localStorage.getItem(key)); } catch {}
+    apply(saved?.until > Date.now() && saved.until <= Date.now() + lifetime &&
+      typeof saved.analytics === "boolean" && typeof saved.videos === "boolean" ? saved : null);
+  }
+
+  function save(stats, media) {
+    const next = { analytics: stats, videos: media, until: Date.now() + lifetime };
+    try { localStorage.setItem(key, JSON.stringify(next)); } catch { /* Choix limité à cette page. */ }
+    apply(next);
+    if (opener && !opener.hidden) opener.focus({ preventScroll: true });
+  }
+  manage.onclick = () => show(manage);
+  for (const frame of frames) {
+    const button = document.createElement("button");
+    button.className = "video-consent";
+    button.type = "button";
+    button.textContent = frame.title;
+    const action = document.createElement("span");
+    action.textContent = "Gérer les cookies YouTube";
+    button.append(action);
+    button.onclick = () => show(button);
+    frame.after(button);
+  }
+  custom.onclick = () => options.hidden ? show(custom) : save(analytics.checked, videos.checked);
+  refuse.onclick = () => save(false, false);
+  accept.onclick = () => save(true, true);
+  panel.onkeydown = (event) => {
+    if (event.key === "Escape") {
+      panel.hidden = true;
+      opener?.focus({ preventScroll: true });
+    }
+  };
+  window.addEventListener("storage", (event) => {
+    if (event.key === key || event.key === null) restore();
+  });
+  window.addEventListener("pageshow", (event) => { if (event.persisted) restore(); });
+  restore();
+}
+
 function initAnalytics() {
+  if (!["www.institutdelta.fr", "institutdelta.fr"].includes(location.hostname)) return;
   const cfg = window.DELTA_ANALYTICS;
-  if (!cfg?.enabled) return;
+  if (!cfg?.consentRequired || window.gtag) return;
 
   const measurementId = cfg.ga4MeasurementId;
   if (!measurementId || measurementId === "G-XXXXXXXXXX") return;
@@ -194,7 +323,14 @@ function initAnalytics() {
     window.dataLayer.push(arguments);
   };
   window.gtag("js", new Date());
-  window.gtag("config", measurementId, { anonymize_ip: true });
+  window.gtag("consent", "default", {
+    analytics_storage: "granted", ad_storage: "denied",
+    ad_user_data: "denied", ad_personalization: "denied",
+  });
+  window.gtag("config", measurementId, {
+    allow_google_signals: false, allow_ad_personalization_signals: false,
+    cookie_expires: 180 * 86400, cookie_update: false,
+  });
 
   const script = document.createElement("script");
   script.async = true;
@@ -203,7 +339,7 @@ function initAnalytics() {
 }
 
 function trackLeadConversion() {
-  if (typeof window.gtag !== "function") return;
+  if (typeof window.gtag !== "function" || window["ga-disable-" + window.DELTA_ANALYTICS.ga4MeasurementId]) return;
   window.gtag("event", "generate_lead", { method: "contact_form" });
 }
 
@@ -322,17 +458,33 @@ function initContactForm() {
 
   const cfgAtInit = window.DELTA_EMAILJS;
   if (recaptchaWidget instanceof HTMLElement && isEmailJsConfigReady(cfgAtInit)) {
-    ensureRecaptchaV2()
+    const activate = document.createElement("button");
+    activate.type = "button";
+    activate.className = "btn btn-ghost";
+    activate.textContent = "Activer la vérification anti-spam Google reCAPTCHA";
+    recaptchaWidget.before(activate);
+    activate.onclick = () => {
+      activate.disabled = true;
+      activate.textContent = "Chargement de la vérification…";
+      const script = document.createElement("script");
+      script.src = "https://www.google.com/recaptcha/api.js?render=explicit";
+      document.head.appendChild(script);
+      ensureRecaptchaV2()
       .then(() => {
         if (!window.grecaptcha || typeof window.grecaptcha.render !== "function") return;
         if (recaptchaWidgetId !== null) return;
         recaptchaWidgetId = window.grecaptcha.render(recaptchaWidget, {
           sitekey: cfgAtInit.recaptchaSiteKey,
         });
+        activate.remove();
       })
       .catch(() => {
-        // L'affichage d'erreur est géré au submit si besoin.
+        recaptchaReadyPromise = null;
+        script.remove();
+        activate.disabled = false;
+        activate.textContent = "Réessayer de charger Google reCAPTCHA";
       });
+    };
   }
 
   const submitBtn = form.querySelector('button[type="submit"]');
@@ -437,6 +589,10 @@ function initContactForm() {
       return;
     }
 
+    if (recaptchaWidgetId === null) {
+      setStatus("error", "Activez la vérification Google reCAPTCHA ci-dessus avant l’envoi.");
+      return;
+    }
     setSubmitting(true);
 
     const sendAt = new Date().toLocaleString("fr-FR", {
@@ -508,7 +664,7 @@ function initContactForm() {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-  initAnalytics();
+  initCookieChoices();
   initMobileNav();
   initNavDropdown();
   initFooterYear();
